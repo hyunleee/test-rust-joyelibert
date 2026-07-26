@@ -21,6 +21,7 @@ pub static GLOBAL_SBIT_TABLES: OnceCell<Mutex<SBitTables>> = OnceCell::new();
 fn generate_sbit_tables(keypair: &Keypair, s: usize) -> SBitTables {
     let p = &keypair.p;
     let k = keypair.k;
+    assert!(s > 0 && s <= k, "s must be in 1..=k");
     
     // 1) g
     let exp_g = (p - BigInt::one()) >> s;
@@ -34,15 +35,16 @@ fn generate_sbit_tables(keypair: &Keypair, s: usize) -> SBitTables {
         t_b.push(gi);
     }
 
-    // 3) T_D[j]
+    // 3) T_D[j] = alpha^(-2^(j*s)), where alpha = y^((p-1)/2^k)
     let y_inv = BigInt::mod_inv(&keypair.y, p).expect("mod_inv failed");
-    let n = (k + s - 1)/s;
+    let exp_alpha = (p - BigInt::one()) >> k;
+    let alpha_inv = BigInt::mod_pow(&y_inv, &exp_alpha, p);
+    let n = (k + s - 1) / s;
     let mut t_d = Vec::with_capacity(n);
     for j in 0..n {
         let mut exponent_base = BigInt::one();
-        exponent_base <<= (j*s) as usize;
-        let base = BigInt::mod_pow(&y_inv, &exponent_base, p);
-        let h_j = BigInt::mod_pow(&base, &exp_g, p);
+        exponent_base <<= j * s;
+        let h_j = BigInt::mod_pow(&alpha_inv, &exponent_base, p);
         t_d.push(h_j);
     }
 

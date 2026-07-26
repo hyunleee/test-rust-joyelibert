@@ -233,14 +233,11 @@ impl<'c, 'm> Decrypt<DecryptionKey, &'c RawCiphertext<'c>, RawPlaintext<'m>> for
             let z = BigInt::mod_pow(&c_mod, &exponent, p);
 
             // 3.2) 
-            let mut block_val: usize = 0;
-            let max_val = 1 << s;
-            for idx in 0..max_val {
-                if sbit_table.t_b[idx] == z {
-                    block_val = idx;
-                    break;
-                }
-            }
+            let block_val = sbit_table
+                .t_b
+                .iter()
+                .position(|candidate| candidate == &z)
+                .expect("s-bit block was not found in T_B");
 
             // 3.3)
             let td_power = BigInt::mod_pow(
@@ -255,14 +252,11 @@ impl<'c, 'm> Decrypt<DecryptionKey, &'c RawCiphertext<'c>, RawPlaintext<'m>> for
         }
 
         // 4)
-        let mut final_val: usize = 0;
-        let max_val = 1 << s;
-        for idx in 0..max_val {
-            if sbit_table.t_b[idx] == c_mod {
-                final_val = idx;
-                break;
-            }
-        }
+        let final_val = sbit_table
+            .t_b
+            .iter()
+            .position(|candidate| candidate == &c_mod)
+            .expect("final s-bit block was not found in T_B");
         m += BigInt::from(final_val as u64) << ((n-1)*s);
 
         // 5) return m
@@ -408,14 +402,27 @@ mod tests {
     }
 
     #[test]
-    fn test_correct_encryption_decryption() {
+    fn test_correct_encryption_decryption_across_sbit_boundaries() {
         let (ek, dk) = test_keypair().keys();
 
-        let p = RawPlaintext::from(BigInt::from(10));
-        let c = JoyeLibert::encrypt(&ek, p.clone());
+        let plaintexts = vec![
+            BigInt::from(0),
+            BigInt::from(10),
+            BigInt::from(255),
+            BigInt::from(256),
+            BigInt::from(257),
+            BigInt::from(0x1234_u64),
+            (BigInt::one() << 255) + BigInt::from(7),
+            (BigInt::one() << 768) - BigInt::one(),
+        ];
 
-        let recovered_p = JoyeLibert::decrypt(&dk, c);
-        assert_eq!(recovered_p, p);
+        for plaintext in plaintexts {
+            let p = RawPlaintext::from(plaintext);
+            let c = JoyeLibert::encrypt(&ek, p.clone());
+
+            let recovered_p = JoyeLibert::decrypt(&dk, c);
+            assert_eq!(recovered_p, p);
+        }
     }
 
     
